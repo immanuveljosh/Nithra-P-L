@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="App-wise Profit & Loss comparison dashboard for Nithra — FY 26-27. Revenue, expenses, profit, headcount and app-level drill-down.">
+<title>App-wise P&amp;L — Nithra</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232563eb'/%3E%3Ctext x='16' y='21' font-family='system-ui,sans-serif' font-size='14' font-weight='800' fill='%23fff' text-anchor='middle'%3ENP%3C/text%3E%3C/svg%3E">
+<script>
+  (function(){
+    try{
+      var t = localStorage.getItem('nitra_theme');
+      if(!t) t = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', t);
+    }catch(e){}
+  })();
+</script>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<a class="skip" href="#pageRoot">Skip to content</a>
+<div class="boot-screen" id="bootScreen" aria-hidden="true">
+  <div class="boot-logo">NP</div>
+  <p>Loading the P&amp;L workspace…</p>
+</div>
+
+<div class="app-shell" id="appShell">
+  <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">NP</div>
+      <div class="brand-text">
+        <strong>Nithra</strong>
+        <span>Profit &amp; Loss</span>
+      </div>
+      <button class="collapse-btn" id="collapseBtn" aria-label="Collapse sidebar" title="Collapse sidebar" type="button"></button>
+    </div>
+    <nav id="mainNav"></nav>
+    <div class="sidebar-foot">
+      <div class="source-mini" id="sidebarSource">
+        <span class="dot"></span>
+        <div style="min-width:0">
+          <strong id="sidebarSourceName">Excel snapshot</strong>
+          <span id="sidebarSourceMeta">Apr–Nov 26</span>
+        </div>
+      </div>
+      <button class="btn" id="sidebarRefresh" type="button" style="justify-content:flex-start">
+        <span data-icon="refresh"></span><span class="label">Refresh data</span>
+      </button>
+    </div>
+  </aside>
+
+  <div class="app-main">
+    <header class="topbar" id="topbar">
+      <div class="topbar-row">
+        <button class="icon-btn mobile-menu" id="mobileMenu" aria-label="Open menu" type="button"><span data-icon="menu"></span></button>
+        <div class="page-heading">
+          <h1 id="pageTitle">Overview</h1>
+          <div class="crumb" id="breadcrumb"><span>Dashboard</span></div>
+        </div>
+        <div class="top-actions">
+          <div class="status-chip snapshot" id="statusChip" role="status" aria-live="polite" title="Data status">
+            <span class="dot"></span>
+            <span class="st-label" id="statusText">Snapshot</span>
+            <span class="st-time" id="statusTime"></span>
+          </div>
+          <button class="icon-btn" id="refreshBtn" aria-label="Refresh data" title="Refresh data" type="button"><span data-icon="refresh"></span></button>
+          <button class="icon-btn" id="printBtn" aria-label="Print or save as PDF" title="Print / Save as PDF" type="button"><span data-icon="printer"></span></button>
+          <div class="segmented" id="numToggle" role="group" aria-label="Number format">
+            <button type="button" data-num="exact" class="on">Exact</button>
+            <button type="button" data-num="lakh">Lakhs</button>
+            <button type="button" data-num="crore">Crores</button>
+          </div>
+          <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode" title="Toggle theme" type="button"><span data-icon="moon"></span></button>
+          <div class="user-chip hidden" id="userChip">
+            <span class="user-avatar" id="userAvatar">SA</span>
+            <div class="user-meta">
+              <strong id="userName">User</strong>
+              <span id="userSub">role · scope</span>
+            </div>
+            <button class="btn sm ghost" id="logoutBtn" type="button" title="Log out" aria-label="Log out">Logout</button>
+          </div>
+          <button class="btn sm mobile-filters-btn" id="mobileFiltersBtn" type="button" aria-label="Toggle filters"><span data-icon="filter"></span> Filters</button>
+        </div>
+      </div>
+      <div class="demo-banner hidden" id="demoBanner">
+        <span class="badge amber">Demo — not secure</span>
+        <span>Local browser role simulation is active. Connect a Google OAuth Client ID and deployed Apps Script web app for server-enforced sign-in.</span>
+        <button class="btn sm" type="button" id="demoSwitchBtn">Switch user / Sign in</button>
+      </div>
+
+      <div class="filterbar" id="filterbar">
+        <label class="fb-field">
+          <span>Financial year</span>
+          <select id="globalFy" aria-label="Financial year"></select>
+        </label>
+        <label class="fb-field">
+          <span>Period</span>
+          <select id="globalPeriod" aria-label="Period type">
+            <option value="yearly">Yearly (YTD)</option>
+            <option value="monthly">Monthly</option>
+            <option value="quarterly">Quarterly</option>
+            <option value="custom">Custom range</option>
+            <option value="weekly">Weekly (estimated)</option>
+          </select>
+        </label>
+        <label class="fb-field" id="fromWrap">
+          <span>From</span>
+          <select id="fromMonth" aria-label="From month"></select>
+        </label>
+        <label class="fb-field" id="toWrap">
+          <span>To</span>
+          <select id="toMonth" aria-label="To month"></select>
+        </label>
+        <label class="fb-field" id="quarterWrap" style="display:none">
+          <span>Quarter</span>
+          <select id="globalQuarter" aria-label="Quarter"></select>
+        </label>
+        <label class="fb-field">
+          <span>Metric</span>
+          <select id="globalMetric" aria-label="Metric">
+            <option value="revenue">Revenue</option>
+            <option value="expenses">Expenses</option>
+            <option value="profit">Profit/Loss</option>
+            <option value="profitPct">Profit %</option>
+            <option value="perEmployee">Per Employee</option>
+            <option value="headcount">Headcount</option>
+          </select>
+        </label>
+        <div class="appsel">
+          <button class="appsel-btn" id="appSelBtn" type="button" aria-haspopup="true" aria-expanded="false">
+            <span data-icon="layers"></span>
+            <span class="txt" id="appSelText">Apps</span>
+            <span class="count" id="appSelCount">0</span>
+            <span data-icon="chevron"></span>
+          </button>
+          <div class="popover hidden" id="appPopover" role="dialog" aria-label="Choose apps">
+            <div class="pop-head">
+              <strong>Compare apps</strong>
+              <div class="pop-actions"><button type="button" id="appSelectAll">Select all</button><button type="button" id="appClear">Clear</button></div>
+            </div>
+            <div id="appCheckList"></div>
+            <div class="pop-foot">Pick at least 2 apps for head-to-head comparison. Other Revenue is a shared-overhead line, not an operating app.</div>
+          </div>
+        </div>
+        <label class="fb-field">
+          <span>Compare</span>
+          <select id="globalCompareMode" aria-label="Comparison mode">
+            <option value="off">Off</option>
+            <option value="yoy">Same month last year (YoY)</option>
+            <option value="prev">Previous month</option>
+            <option value="custom">Custom (2 periods)</option>
+          </select>
+        </label>
+      </div>
+    </header>
+
+    <main class="page-root" id="pageRoot" tabindex="-1" aria-live="polite"></main>
+  </div>
+</div>
+
+<nav class="mobile-tabs" aria-label="Mobile navigation">
+  <a href="#overview" data-page="overview"><span data-icon="grid"></span><span>Overview</span></a>
+  <a href="#compare" data-page="compare"><span data-icon="compare"></span><span>Compare</span></a>
+  <a href="#apps" data-page="apps"><span data-icon="apps"></span><span>Apps</span></a>
+  <a href="#trends" data-page="trends"><span data-icon="trend"></span><span>Trends</span></a>
+  <a href="#more" data-page="more"><span data-icon="menu"></span><span>More</span></a>
+</nav>
+
+<div class="overlay" id="overlay"></div>
+<aside class="drawer" id="drillDrawer" role="dialog" aria-modal="true" aria-labelledby="drillTitle" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <h3 id="drillTitle">App details</h3>
+      <p id="drillSub">Revenue and expense breakdown</p>
+    </div>
+    <button class="icon-btn drawer-close" id="drillClose" aria-label="Close panel" type="button"><span data-icon="x"></span></button>
+  </div>
+  <div class="drawer-body" id="drillBody"></div>
+</aside>
+
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+<div class="print-only" id="printMeta"></div>
+
+<div class="login-backdrop hidden" id="loginOverlay" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="logo">NP</div>
+      <div>
+        <h2 id="loginTitle">Nithra App-wise P&amp;L</h2>
+        <p>Sign in with an authorised account to view financial dashboards &amp; admin tools.</p>
+      </div>
+    </div>
+    <div id="loginError" class="callout bad hidden" style="margin-bottom:12px"></div>
+    <div id="loginGoogleSection" class="login-box">
+      <div class="login-box-head">
+        <strong>Google Workspace Sign-In</strong>
+        <span class="badge blue" id="loginAuthBadge">Server-verified</span>
+      </div>
+      <p class="login-note">Every read and write verifies your Google ID token and user record on the Apps Script server.</p>
+      <div id="gsiBtnWrap" style="margin-top:8px"></div>
+      <div id="gasSessionWrap" class="hidden" style="margin-top:8px">
+        <button class="btn primary" type="button" id="gasLoginBtn">Continue with Google Apps Script session</button>
+      </div>
+      <div id="gsiConfigHint" class="table-note" style="margin-top:6px"></div>
+    </div>
+    <div class="login-box" style="margin-top:12px">
+      <div class="login-box-head">
+        <strong>Demo mode (UI &amp; workflow preview)</strong>
+        <span class="badge amber">Demo — not secure</span>
+      </div>
+      <p class="login-note">Test each role locally (all data stays in your browser; permissions &amp; scope rules still simulate server rejections).</p>
+      <div class="demo-role-grid" id="demoRoleGrid"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="adminModal" role="dialog" aria-modal="true" aria-labelledby="adminModalTitle">
+  <div class="modal-dialog">
+    <div class="modal-head">
+      <h3 id="adminModalTitle">Modal</h3>
+      <button class="icon-btn" type="button" id="adminModalClose" aria-label="Close modal">×</button>
+    </div>
+    <div class="modal-body" id="adminModalBody"></div>
+  </div>
+</div>
+
+<script>
+/*__SNAPSHOT__*/
+</script>
+<script>
+/*__APP_JS__*/
+</script>
+</body>
+</html>
